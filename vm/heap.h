@@ -30,7 +30,7 @@ static constexpr uint8_t kUnallocatedByte = 0xab;
 static constexpr uint8_t kUninitializedByte = 0xcb;
 
 static size_t AllocationSize(size_t size) {
-  return Utils::RoundUp(size, kObjectAlignment);
+  return Utils::Align(size, kObjectAlignment);
 }
 static bool HasAlignmentGap(intptr_t num_slots) {
   intptr_t header_slots = sizeof(HeapObject::Layout) / sizeof(uword);
@@ -42,9 +42,8 @@ class Semispace {
   friend class Heap;
 
   void Allocate(size_t size) {
-    memory_ = VirtualMemory::Allocate(size, VirtualMemory::kReadWrite,
-                                      "primordialsoup-heap");
-    ASSERT(Utils::IsAligned(memory_.base(), kObjectAlignment));
+    memory_ = VirtualMemory::Allocate(size, "primordialsoup-heap");
+    ASSERT(Utils::IsAligned(memory_.start(), kObjectAlignment));
     ASSERT(memory_.size() == size);
 #if defined(DEBUG)
     MarkUnallocated();
@@ -53,15 +52,17 @@ class Semispace {
 
   void Free() { memory_.Free(); }
 
+  void* address() const { return memory_.address(); }
   size_t size() const { return memory_.size(); }
-  uword base() const { return memory_.base(); }
-  uword limit() const { return memory_.limit(); }
+  uword start() const { return memory_.start(); }
+  uword end() const { return memory_.end(); }
+
   uword object_start() const {
-    return memory_.base() + kNewObjectAlignmentOffset;
+    return Utils::Align(start(), kObjectAlignment, kNewObjectAlignmentOffset);
   }
 
   void MarkUnallocated() const {
-    memset(reinterpret_cast<void*>(base()), kUnallocatedByte, size());
+    memset(address(), kUnallocatedByte, size());
   }
 
   void ReadWrite() { memory_.Protect(VirtualMemory::kReadWrite); }
@@ -397,10 +398,10 @@ class Heap {
 
 #if defined(DEBUG)
   bool InFromSpace(HeapObject obj) {
-    return (obj->Addr() >= from_.base()) && (obj->Addr() < from_.limit());
+    return (obj->Addr() >= from_.start()) && (obj->Addr() < from_.end());
   }
   bool InToSpace(HeapObject obj) {
-    return (obj->Addr() >= to_.base()) && (obj->Addr() < to_.limit());
+    return (obj->Addr() >= to_.start()) && (obj->Addr() < to_.end());
   }
 #endif
 

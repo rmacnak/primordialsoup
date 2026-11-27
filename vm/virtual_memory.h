@@ -34,15 +34,15 @@ class VirtualMemory {
     kReadWrite,
   };
 
-  static VirtualMemory Allocate(size_t size,
-                                Protection protection,
-                                const char* name);
+  static VirtualMemory Allocate(size_t size, const char* name);
   void Free();
-  bool Protect(Protection protection);
+  void Protect(Protection protection);
 
-  uword base() const { return reinterpret_cast<uword>(address_); }
-  uword limit() const { return base() + size(); }
+  void* address() const { return address_; }
   size_t size() const { return size_; }
+
+  uword start() const { return reinterpret_cast<uword>(address_); }
+  uword end() const { return start() + size(); }
 
   VirtualMemory() : address_(nullptr), size_(0) {}
 

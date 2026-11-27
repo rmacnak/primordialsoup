@@ -12,7 +12,7 @@ The major components of the virtual machine are an object memory, an interpreter
 
 The object representation is based on that of the [Dart VM](https://github.com/dart-lang/sdk/blob/master/runtime/vm/raw_object.h).
 
-Object pointers refer either to immediate objects or heap objects, as distinguished by a tag in the low bits of the pointer. Primordial Soup has only one kind of immediate object, SmallIntegers, whose pointers have a tag of 0. Heap objects have a pointer tag of 1. The upper bits of a SmallInteger pointer are its value, and the upper bits of a heap object pointer are the most signficant bits of its address (the least significant bit is always 0 because heap objects always have greater than 2-byte alignment).
+Object pointers refer either to immediate objects or heap objects, as distinguished by a tag in the low bits of the pointer. Primordial Soup has only one kind of immediate object, SmallIntegers, whose pointers have a tag of 0. Heap objects have a pointer tag of 1. The upper bits of a SmallInteger pointer are its value, and the upper bits of a heap object pointer are the most significant bits of its address (the least significant bit is always 0 because heap objects always have greater than 2-byte alignment).
 
 A tag of 0 allows many operations on SmallInteger without untagging and retagging. It also allows hiding aligned addresses to the C heap from the GC.
 
@@ -36,7 +36,7 @@ The variable-length objects (ByteArray, String, Array, WeakArray, Closure) have 
 
 ## Garbage Collector
 
-Primordial Soup uses a stop-the-world, generational garbage collector. The new generation uses a semispace scavenger; the old generation uses mark-sweep. New objects are allocated out of double-word alignment and old objects are allocated at double-word aligment. The generational write barrier detects old->new stores by examining the low bits of the source and target objects.
+Primordial Soup uses a stop-the-world, generational garbage collector. The new generation uses a semispace scavenger; the old generation uses mark-sweep. New objects are allocated out of double-word alignment and old objects are allocated at double-word alignment. The generational write barrier detects old->new stores by examining the low bits of the source and target objects.
 
 The garbage collector supports weak arrays and a weak class table, as a well as a restricted version of [ephemerons](http://dl.acm.org/citation.cfm?id=263733) where the only action an ephemeron takes on firing is to nil its value slot.
 
@@ -74,15 +74,15 @@ Primordial Soup uses a variable-length, stack-machine bytecode derived from the 
 
 ## Stack-to-Context Mapping
 
-Newspeak, like Smalltalk, provides first-class activation records. Newspeak calls them _Activations_ and Smalltalk calls them _Contexts_. In Smalltalk they are accessible from the psuedo-variable `thisContext` and in Newspeak they are accessed via activation mirrors. Activations make possible introspection of the program state and arbitrary control constructs without specific support from the VM, including
+Newspeak, like Smalltalk, provides first-class activation records. Newspeak calls them _Activations_ and Smalltalk calls them _Contexts_. In Smalltalk they are accessible from the pseudo-variable `thisContext` and in Newspeak they are accessed via activation mirrors. Activations make possible introspection of the program state and arbitrary control constructs without specific support from the VM, including
 
  - displaying the state of computation in a debugger
  - stepping in a debugger with arbitrary stopping policies
  - expression evaluation with access to local slots
  - resumable exceptions
  - generators
- - continuations, full or delimited
- - corountines or other kinds cooperative multi-threading
+ - continuations
+ - coroutines or other kinds cooperative multi-threading
 
 The simplest implementation allocates activation objects for each method or closure invocation and executes the program by manipulating these objects. Most program time, however, is spent in simple sends and returns. Primordial Soup avoids the allocation and indirection costs of such an implementation by running execution on a mostly conventional stack.
 

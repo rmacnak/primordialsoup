@@ -7,6 +7,7 @@
 
 #include "vm/virtual_memory.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -49,20 +50,9 @@ void MappedMemory::Free() {
   }
 }
 
-VirtualMemory VirtualMemory::Allocate(size_t size,
-                                      Protection protection,
-                                      const char* name) {
-  int prot;
-  switch (protection) {
-    case kNoAccess: prot = PROT_NONE; break;
-    case kReadOnly: prot = PROT_READ; break;
-    case kReadWrite: prot = PROT_READ | PROT_WRITE; break;
-    default:
-      UNREACHABLE();
-      prot = 0;
-  }
-
-  void* address = mmap(nullptr, size, prot, MAP_PRIVATE | MAP_ANON, 0, 0);
+VirtualMemory VirtualMemory::Allocate(size_t size, const char* name) {
+  void* address = mmap(nullptr, size, PROT_READ | PROT_WRITE,
+                       MAP_PRIVATE | MAP_ANON, 0, 0);
   if (address == MAP_FAILED) {
     FATAL("Failed to mmap %" Pd " bytes\n", size);
   }
@@ -83,13 +73,12 @@ VirtualMemory VirtualMemory::Allocate(size_t size,
 }
 
 void VirtualMemory::Free() {
-  int result = munmap(address_, size_);
-  if (result != 0) {
-    FATAL("Failed to munmap %" Pd " bytes\n", size_);
+  if (munmap(address_, size_) != 0) {
+    FATAL("munmap failed: %d\n", errno);
   }
 }
 
-bool VirtualMemory::Protect(Protection protection) {
+void VirtualMemory::Protect(Protection protection) {
   int prot;
   switch (protection) {
     case kNoAccess: prot = PROT_NONE; break;
@@ -100,8 +89,9 @@ bool VirtualMemory::Protect(Protection protection) {
       prot = 0;
   }
 
-  int result = mprotect(address_, size_, prot);
-  return result == 0;
+  if (mprotect(address_, size_, prot) != 0) {
+    FATAL("mprotect failed: %d\n", errno);
+  }
 }
 
 }  // namespace psoup

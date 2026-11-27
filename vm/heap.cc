@@ -12,13 +12,11 @@ namespace psoup {
 class Region {
  public:
   static Region* Allocate(size_t size) {
-    VirtualMemory memory = VirtualMemory::Allocate(size,
-                                                   VirtualMemory::kReadWrite,
-                                                   "primordialsoup-heap");
+    VirtualMemory memory = VirtualMemory::Allocate(size, "primordialsoup-heap");
 #if defined(DEBUG)
-    memset(reinterpret_cast<void*>(memory.base()), kUnallocatedByte, size);
+    memset(memory.address(), kUnallocatedByte, memory.size());
 #endif
-    Region* region = reinterpret_cast<Region*>(memory.base());
+    Region* region = static_cast<Region*>(memory.address());
     region->memory_ = memory;
     region->object_end_ = region->object_start();
     return region;
@@ -29,19 +27,25 @@ class Region {
   uword TryAllocate(size_t size) {
     ASSERT(Utils::IsAligned(size, kObjectAlignment));
     uword result = object_end_;
-    size_t remaining = memory_.limit() - object_end_;
+    size_t remaining = memory_.end() - object_end_;
     if (remaining < size) {
       return 0;
     }
-    ASSERT((result & kObjectAlignmentMask) == kOldObjectAlignmentOffset);
+    ASSERT(Utils::IsAligned(result, kObjectAlignment,
+                            kOldObjectAlignmentOffset));
     object_end_ += size;
     return result;
   }
 
+  void* address() const { return memory_.address(); }
   size_t size() const { return memory_.size(); }
-  uword limit() const { return memory_.limit(); }
+
+  uword start() const { return reinterpret_cast<uword>(this); }
+  uword end() const { return start() + size(); }
+
   uword object_start() const {
-    return reinterpret_cast<uword>(this) + AllocationSize(sizeof(Region));
+    return Utils::Align(start() + sizeof(Region),
+                        kObjectAlignment, kOldObjectAlignmentOffset);
   }
   uword object_end() const { return object_end_; }
   void set_object_end(uword value) { object_end_ = value; }
@@ -181,7 +185,7 @@ uword Heap::AllocateCopy(size_t size) {
   uword result = top_;
   size_t remaining = end_ - top_;
   ASSERT(size <= remaining);
-  ASSERT((result & kObjectAlignmentMask) == kNewObjectAlignmentOffset);
+  ASSERT(Utils::IsAligned(result, kObjectAlignment, kNewObjectAlignmentOffset));
   top_ = result + size;
   return result;
 }
@@ -198,10 +202,10 @@ uword Heap::AllocateOldSmall(size_t size, GrowthPolicy growth) {
   if (addr == 0) {
     Region* region = AllocateRegion(kRegionSize, growth);
     addr = region->TryAllocate(size);
-    size_t remaining = region->limit() - region->object_end();
+    size_t remaining = region->end() - region->object_end();
     if (remaining > 0) {
       freelist_.EnqueueRange(region->object_end(), remaining);
-      region->set_object_end(region->limit());
+      region->set_object_end(region->end());
     }
   }
   ASSERT(addr != 0);
@@ -239,7 +243,7 @@ uword Heap::AllocateSnapshot(size_t size) {
     }
     Region* region = AllocateRegion(kRegionSize, kForceGrowth);
     top_ = region->object_start();
-    end_ = region->limit();
+    end_ = region->end();
     region->set_object_end(end_);
     remaining = end_ - top_;
     old_size_ += remaining;
@@ -285,8 +289,7 @@ void Heap::GrowRememberedSet() {
 
 void Heap::ShrinkRememberedSet() {
   intptr_t preferred_capacity =
-      Utils::RoundUp(remembered_set_size_ + (remembered_set_size_ >> 1) + 1,
-                     KB);
+      Utils::Align(remembered_set_size_ + (remembered_set_size_ >> 1) + 1, KB);
 
   if (remembered_set_capacity_ <= preferred_capacity) {
     return;
@@ -327,7 +330,7 @@ void Heap::Scavenge(Reason reason) {
   // Strong references.
   ScavengeRoots();
   uword scan = to_.object_start();
-  while (scan < top_ || end_ < to_.limit()) {
+  while (scan < top_ || end_ < to_.end()) {
     scan = ScavengeToSpace(scan);
     ProcessTenureStack();
     ScavengeEphemeronList();
@@ -388,8 +391,8 @@ void Heap::FlipSpaces() {
   ASSERT(to_.size() >= from_.size());
 
   top_ = to_.object_start();
-  end_ = to_.limit();
-  ASSERT((top_ & kObjectAlignmentMask) == kNewObjectAlignmentOffset);
+  end_ = to_.end();
+  ASSERT(Utils::IsAligned(top_, kObjectAlignment, kNewObjectAlignmentOffset));
 }
 
 static bool ForwardClass(Heap* heap, HeapObject object) {
@@ -466,14 +469,14 @@ uword Heap::ScavengeToSpace(uword scan) {
 
 void Heap::PushTenureStack(uword addr) {
   ASSERT(end_ > top_);
-  ASSERT(end_ <= to_.limit());
+  ASSERT(end_ <= to_.end());
   end_ -= sizeof(addr);
   *reinterpret_cast<uword*>(end_) = addr;
 }
 
 uword Heap::PopTenureStack() {
   ASSERT(end_ > top_);
-  ASSERT(end_ <= to_.limit());
+  ASSERT(end_ <= to_.end());
   uword addr = *reinterpret_cast<uword*>(end_);
   end_ += sizeof(uword);
   return addr;
@@ -481,8 +484,8 @@ uword Heap::PopTenureStack() {
 
 bool Heap::IsTenureStackEmpty() {
   ASSERT(end_ > top_);
-  ASSERT(end_ <= to_.limit());
-  return end_ == to_.limit();
+  ASSERT(end_ <= to_.end());
+  return end_ == to_.end();
 }
 
 NOINLINE
@@ -634,8 +637,8 @@ void Heap::MarkSweep(Reason reason) {
   from_.ReadWrite();
 #endif
 
-  MarkStack* mark_stack = reinterpret_cast<MarkStack*>(from_.base());
-  mark_stack->Init(from_.limit());
+  MarkStack* mark_stack = static_cast<MarkStack*>(from_.address());
+  mark_stack->Init(from_.end());
 
   // Remembered set will be re-built during marking.
   remembered_set_size_ = 0;
@@ -706,12 +709,12 @@ void Heap::MarkObject(Object obj) {
 
   heap_obj->set_is_marked(true);
   heap_obj->set_is_remembered(false);
-  MarkStack* mark_stack = reinterpret_cast<MarkStack*>(from_.base());
+  MarkStack* mark_stack = static_cast<MarkStack*>(from_.address());
   mark_stack->Push(heap_obj);
 }
 
 void Heap::ProcessMarkStack() {
-  MarkStack* mark_stack = reinterpret_cast<MarkStack*>(from_.base());
+  MarkStack* mark_stack = static_cast<MarkStack*>(from_.address());
   while (!mark_stack->IsEmpty()) {
     HeapObject obj = mark_stack->Pop();
     ASSERT(obj->is_marked());
@@ -1341,7 +1344,7 @@ void Heap::InitializeAfterSnapshot() {
     old_size_ -= remaining;
   }
   top_ = to_.object_start();
-  end_ = to_.limit();
+  end_ = to_.end();
 
   SetOldAllocationLimit();
 }

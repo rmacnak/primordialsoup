@@ -21,9 +21,7 @@ void MappedMemory::Free() {
   UNREACHABLE();
 }
 
-VirtualMemory VirtualMemory::Allocate(size_t size,
-                                      Protection protection,
-                                      const char* name) {
+VirtualMemory VirtualMemory::Allocate(size_t size, const char* name) {
   void* address = malloc(size);
   if (address == nullptr) {
     FATAL("Failed to malloc %" Pd " bytes\n", size);
@@ -35,9 +33,7 @@ void VirtualMemory::Free() {
   free(address_);
 }
 
-bool VirtualMemory::Protect(Protection protection) {
-  return true;
-}
+void VirtualMemory::Protect(Protection protection) {}
 
 }  // namespace psoup
 

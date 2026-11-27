@@ -16,17 +16,6 @@ namespace psoup {
 
 class Utils : public AllStatic {
  public:
-  template <typename T>
-  static constexpr inline T RoundDown(T x, intptr_t n) {
-    ASSERT(IsPowerOfTwo(n));
-    return (x & -n);
-  }
-
-  template <typename T>
-  static constexpr inline T RoundUp(T x, intptr_t n) {
-    return RoundDown(x + n - 1, n);
-  }
-
   static constexpr inline intptr_t HighestBit(int64_t v) {
     uint64_t x = static_cast<uint64_t>((v > 0) ? v : -v);
     if (v == 0) return 0;
@@ -49,6 +38,15 @@ class Utils : public AllStatic {
   static constexpr inline intptr_t ShiftForPowerOfTwo(T x) {
     ASSERT(IsPowerOfTwo(x));
     return std::bit_width<T>(x);
+  }
+
+  template <typename T>
+  static constexpr inline T Align(T x,
+                                  uintptr_t alignment,
+                                  uintptr_t offset = 0) {
+    ASSERT(IsPowerOfTwo(alignment));
+    ASSERT(offset < alignment);
+    return ((x + alignment - 1 + offset) & -alignment) - offset;
   }
 
   template <typename T>

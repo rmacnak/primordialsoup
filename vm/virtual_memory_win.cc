@@ -26,7 +26,7 @@ MappedMemory MappedMemory::MapReadOnly(const char* filename) {
   BY_HANDLE_FILE_INFORMATION stat;
   bool r = GetFileInformationByHandle(file, &stat);
   ASSERT(r);
-  int64_t size = (static_cast<int64_t>(stat.nFileSizeHigh) << 32) |
+  uint64_t size = (static_cast<uint64_t>(stat.nFileSizeHigh) << 32) |
       stat.nFileSizeLow;
   HANDLE mapping = CreateFileMapping(file, nullptr, PAGE_READONLY, 0, 0,
                                      nullptr);
@@ -49,24 +49,12 @@ void MappedMemory::Free() {
   }
 }
 
-VirtualMemory VirtualMemory::Allocate(size_t size,
-                                      Protection protection,
-                                      const char* name) {
-  DWORD prot;
-  switch (protection) {
-    case kNoAccess: prot = PAGE_NOACCESS; break;
-    case kReadOnly: prot = PAGE_READONLY; break;
-    case kReadWrite: prot = PAGE_READWRITE; break;
-    default:
-      UNREACHABLE();
-      prot = 0;
-  }
-
-  void* address = VirtualAlloc(nullptr, size, MEM_COMMIT | MEM_RESERVE, prot);
+VirtualMemory VirtualMemory::Allocate(size_t size, const char* name) {
+  void* address = VirtualAlloc(nullptr, size, MEM_COMMIT | MEM_RESERVE,
+                               PAGE_READWRITE);
   if (address == nullptr) {
     FATAL("Failed to VirtualAlloc %" Pd " bytes\n", size);
   }
-
   return VirtualMemory(address, size);
 }
 
@@ -76,7 +64,7 @@ void VirtualMemory::Free() {
   }
 }
 
-bool VirtualMemory::Protect(Protection protection) {
+void VirtualMemory::Protect(Protection protection) {
   DWORD prot;
   switch (protection) {
     case kNoAccess: prot = PAGE_NOACCESS; break;
@@ -87,8 +75,9 @@ bool VirtualMemory::Protect(Protection protection) {
       prot = 0;
   }
   DWORD old_prot = 0;
-  bool result = VirtualProtect(address_, size_, prot, &old_prot);
-  return result;
+  if (VirtualProtect(address_, size_, prot, &old_prot) == 0) {
+    FATAL("VirtualProtect failed %d", GetLastError());
+  }
 }
 
 }  // namespace psoup
