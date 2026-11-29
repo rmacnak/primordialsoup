@@ -1,0 +1,3 @@
+#!/bin/sh -ex
+emrun --browser=firefox --browser_args=--headless --serve_root=out "out/DebugEmscriptenWASM/primordialsoup-emrun.html?snapshot=../snapshots/TestRunner.vfuel"
+emrun --browser=firefox --browser_args=--headless --serve_root=out "out/ReleaseEmscriptenWASM/primordialsoup-emrun.html?snapshot=../snapshots/TestRunner.vfuel"
