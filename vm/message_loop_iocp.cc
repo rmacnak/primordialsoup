@@ -319,7 +319,8 @@ static void CALLBACK ExitCallback(PVOID data, BOOLEAN timed_out) {
 }
 
 // Unfortunately, anonymous pipes do not support overlapped I/O, so we need to
-// create a named pipe and be careful to avoid name conflicts.
+// create a named pipe and be careful to avoid name conflicts. To work under
+// app containers, the name must start with `\\.\pipe\LOCAL\`.
 static bool CreateProcessPipe(HANDLE handles[2]) {
   SECURITY_ATTRIBUTES inherit_handle;
   ZeroMemory(&inherit_handle, sizeof(inherit_handle));
@@ -329,7 +330,7 @@ static bool CreateProcessPipe(HANDLE handles[2]) {
 
   static std::atomic<uint64_t> pipe_seq = 0;
   char name[64];
-  int len = snprintf(name, sizeof(name), "\\\\.\\pipe\\psoup.%d.%" Pd64,
+  int len = snprintf(name, sizeof(name), "\\\\.\\pipe\\LOCAL\\psoup.%d.%" Pd64,
                      GetCurrentProcessId(),
                      pipe_seq.fetch_add(1, std::memory_order_relaxed));
   ASSERT(len < sizeof(name));
